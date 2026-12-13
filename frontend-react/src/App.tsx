@@ -12,6 +12,8 @@ interface Dashboard {
 }
 interface Project { id: number; title: string; status: string }
 interface Task { id: number; title: string; status: string }
+interface SearchResult { customers: Array<{id:number;name:string}>; projects: Project[]; tasks: Task[] }
+interface Report { projects_by_status: Record<string,number>; tasks_by_status: Record<string,number>; invoice_totals_by_status: Record<string,number> }
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
@@ -33,12 +35,16 @@ export default function App() {
   const [projectTitle, setProjectTitle] = useState('')
   const [taskTitle, setTaskTitle] = useState('')
   const [message, setMessage] = useState('')
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<SearchResult | null>(null)
+  const [report, setReport] = useState<Report | null>(null)
 
   async function load(activeToken = token) {
     if (!activeToken) return
     setDashboard(await api<Dashboard>('/api/dashboard', activeToken))
     setProjects(await api<Project[]>('/api/projects', activeToken))
     setTasks(await api<Task[]>('/api/tasks', activeToken))
+    setReport(await api<Report>('/api/reports/overview', activeToken))
   }
 
   useEffect(() => { load().catch(() => setMessage('Backend offline or login expired')) }, [])
@@ -64,6 +70,11 @@ export default function App() {
     await api(`/api/${kind}`, token, { method: 'POST', body: JSON.stringify({ title }) })
     setProjectTitle(''); setTaskTitle('')
     await load()
+  }
+
+  async function search() {
+    if (!token) return
+    setResults(await api<SearchResult>(`/api/search?q=${encodeURIComponent(query)}`, token))
   }
 
   const cards: Array<[string, number]> = dashboard ? [
@@ -104,6 +115,22 @@ export default function App() {
         <button onClick={() => add('projects', projectTitle)}>Add project</button>
         <input value={taskTitle} onChange={e => setTaskTitle(e.target.value)} placeholder="Task title" />
         <button onClick={() => add('tasks', taskTitle)}>Add task</button>
+      </section>
+      <section>
+        <h2>Search</h2>
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search customers, projects, tasks" />
+        <button onClick={search}>Search</button>
+        {results && <ul>
+          {results.customers.map(c => <li key={'c'+c.id}>Customer: {c.name}</li>)}
+          {results.projects.map(p => <li key={'p'+p.id}>Project: {p.title}</li>)}
+          {results.tasks.map(t => <li key={'t'+t.id}>Task: {t.title}</li>)}
+        </ul>}
+      </section>
+      <section>
+        <h2>Business report</h2>
+        <p>Projects: {report ? Object.entries(report.projects_by_status).map(([k,v]) => `${k}: ${v}`).join(', ') : '—'}</p>
+        <p>Tasks: {report ? Object.entries(report.tasks_by_status).map(([k,v]) => `${k}: ${v}`).join(', ') : '—'}</p>
+        <p>Invoices: {report ? Object.entries(report.invoice_totals_by_status).map(([k,v]) => `${k}: ${v}`).join(', ') : '—'}</p>
       </section>
       <section>
         <h2>Projects</h2>
