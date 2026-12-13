@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorkFlow AI — Business Operations Software</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+  header{padding:28px 32px;background:#111827;border-bottom:1px solid #1f2937}
+  h1{margin:0;font-size:30px} .sub{color:#94a3b8;margin-top:6px}
+  main{padding:24px 32px;max-width:1100px;margin:auto}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:18px}
+  .num{font-size:34px;font-weight:700;color:#38bdf8}
+  section{background:#111827;border:1px solid #1f2937;border-radius:14px;padding:20px;margin-top:20px}
+  input,button{padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0}
+  button{background:#0284c7;border:none;cursor:pointer;font-weight:600}
+  li{margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>WorkFlow AI</h1>
+  <div class="sub">Business operations software — projects, tasks, customers, invoices and AI summary in English &amp; German.</div>
+</header>
+<main>
+  <section>
+    <h2>Demo login</h2>
+    <input id="name" placeholder="Name" value="Demo User">
+    <input id="email" placeholder="Email" value="demo@workflow.ai">
+    <input id="password" type="password" placeholder="Password" value="demo1234">
+    <button onclick="register()">Register / Login</button>
+    <span id="authmsg"></span>
+  </section>
+  <div class="cards" id="cards"></div>
+  <section><h2>AI summary</h2><p id="summary_en">Login to load your dashboard.</p><p id="summary_de"></p></section>
+  <section>
+    <h2>Add work</h2>
+    <input id="customer" placeholder="Customer name">
+    <button onclick="add('customers',{name:val('customer')})">Add customer</button>
+    <input id="project" placeholder="Project title">
+    <button onclick="add('projects',{title:val('project')})">Add project</button>
+    <input id="task" placeholder="Task title">
+    <button onclick="add('tasks',{title:val('task')})">Add task</button>
+  </section>
+  <section><h2>Projects</h2><ul id="projects"></ul><h2>Tasks</h2><ul id="tasks"></ul></section>
+</main>
+<script>
+let token = localStorage.getItem('wf_token') || '';
+const val = id => document.getElementById(id).value;
+async function api(path, options={}) {
+  const r = await fetch(path, {...options, headers:{'Content-Type':'application/json', Authorization:'Bearer '+token}});
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function register() {
+  try {
+    let d = await api('/api/register',{method:'POST',body:JSON.stringify({name:val('name'),email:val('email'),password:val('password')})}).catch(
+      () => api('/api/login',{method:'POST',body:JSON.stringify({email:val('email'),password:val('password')})}));
+    token = d.token; localStorage.setItem('wf_token', token);
+    document.getElementById('authmsg').textContent = 'Logged in as ' + d.name;
+    load();
+  } catch(e){ document.getElementById('authmsg').textContent = 'Login failed'; }
+}
+async function add(kind, body){ await api('/api/'+kind,{method:'POST',body:JSON.stringify(body)}); load(); }
+async function load(){
+  if(!token) return;
+  const d = await api('/api/dashboard');
+  document.getElementById('cards').innerHTML =
+    [['Customers',d.customers],['Active projects',d.active_projects],['Open tasks',d.open_tasks],
+     ['Overdue tasks',d.overdue_tasks],['Unpaid invoices',d.unpaid_total]]
+     .map(([k,v])=>`<div class="card"><div class="num">${v}</div><div>${k}</div></div>`).join('');
+  document.getElementById('summary_en').textContent = d.summary_en;
+  document.getElementById('summary_de').textContent = d.summary_de;
+  const projects = await api('/api/projects');
+  document.getElementById('projects').innerHTML = projects.map(p=>`<li>${p.title} — ${p.status}</li>`).join('') || '<li>No projects yet</li>';
+  const tasks = await api('/api/tasks');
+  document.getElementById('tasks').innerHTML = tasks.map(t=>`<li>${t.title} — ${t.status}</li>`).join('') || '<li>No tasks yet</li>';
+}
+load();
+</script>
+</body>
+</html>
