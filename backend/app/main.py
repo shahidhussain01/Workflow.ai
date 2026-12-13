@@ -308,6 +308,38 @@ async def import_customers(file: UploadFile, user=Depends(current_user)):
     return {"imported": added, "errors": errors}
 
 
+@app.get("/api/search")
+def search(q: str = "", user=Depends(current_user)):
+    """Search customers, projects and tasks by text. Owner-scoped only."""
+    term = f"%{q.strip()}%"
+    with closing(db()) as conn:
+        def rows(sql):
+            return [dict(r) for r in conn.execute(sql, (user["id"], term, term)).fetchall()]
+        return {
+            "customers": rows("SELECT * FROM customers WHERE owner_id=? AND (name LIKE ? OR company LIKE ?) ORDER BY id DESC"),
+            "projects": rows("SELECT * FROM projects WHERE owner_id=? AND (title LIKE ? OR status LIKE ?) ORDER BY id DESC"),
+            "tasks": rows("SELECT * FROM tasks WHERE owner_id=? AND (title LIKE ? OR status LIKE ?) ORDER BY id DESC"),
+        }
+
+
+@app.get("/api/reports/overview")
+def report_overview(user=Depends(current_user)):
+    """Business report: project status, task status and invoice totals."""
+    with closing(db()) as conn:
+        def grouped(table, column):
+            return {r[0]: r[1] for r in conn.execute(
+                f"SELECT {column}, COUNT(*) FROM {table} WHERE owner_id=? GROUP BY {column}",
+                (user["id"],)).fetchall()}
+        invoice_totals = {r[0]: round(r[1], 2) for r in conn.execute(
+            "SELECT status, COALESCE(SUM(amount),0) FROM invoices WHERE owner_id=? GROUP BY status",
+            (user["id"],)).fetchall()}
+        return {
+            "projects_by_status": grouped("projects", "status"),
+            "tasks_by_status": grouped("tasks", "status"),
+            "invoice_totals_by_status": invoice_totals,
+        }
+
+
 @app.get("/api/dashboard")
 def dashboard(user=Depends(current_user)):
     today = date.today().isoformat()

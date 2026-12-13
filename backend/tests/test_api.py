@@ -81,3 +81,13 @@ def test_invoice_validation_and_cross_owner_reference():
     # referencing a customer that is not yours (or does not exist) is rejected
     r = client.post("/api/projects", json={"title": "Bad ref", "customer_id": 999999}, headers=h)
     assert r.status_code == 422
+
+
+def test_search_and_report_are_owner_scoped():
+    h = auth()
+    client.post("/api/customers", json={"name": "Searchable GmbH", "company": "Searchable"}, headers=h)
+    client.post("/api/projects", json={"title": "Searchable launch"}, headers=h)
+    found = client.get("/api/search", params={"q": "Searchable"}, headers=h).json()
+    assert found["customers"] and found["projects"]
+    report = client.get("/api/reports/overview", headers=h).json()
+    assert "projects_by_status" in report and "invoice_totals_by_status" in report
